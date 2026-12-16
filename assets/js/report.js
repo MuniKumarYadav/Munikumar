@@ -1,7 +1,5 @@
 (() => {
   'use strict';
-  // Optional Google PageSpeed Insights API key (restrict it to your domain in Google Cloud).
-  const PSI_KEY = '';
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -75,7 +73,7 @@
     v = v.trim();
     if (!v) return null;
     if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
-    try { const u = new URL(v); return /\./.test(u.hostname) ? u.href : null; } catch { return null; }
+    try { const u = new URL(v); return ['http:', 'https:'].includes(u.protocol) && !u.username && !u.password && /\./.test(u.hostname) ? u.href : null; } catch { return null; }
   };
 
   seoForm.addEventListener('submit', async (e) => {
@@ -84,13 +82,11 @@
     if (!url) { setStatus(seoStatus, 'Please enter a valid website address, e.g. https://yourbusiness.in', 'err'); $('#siteUrl').classList.add('invalid'); return; }
     $('#siteUrl').classList.remove('invalid');
     const strategy = $('#strategy').value;
-    const q = new URLSearchParams({ url, strategy });
-    ['performance', 'seo', 'accessibility', 'best-practices'].forEach((c) => q.append('category', c));
-    if (PSI_KEY) q.set('key', PSI_KEY);
-    seoBtn.disabled = true; seoBtn.textContent = 'Analysing…';
+    psi = null; $('#seoResults').hidden = true; $('#report').hidden = true;
+    seoBtn.disabled = true; $('#genBtn').disabled = true; seoBtn.textContent = 'Analysing…';
     setStatus(seoStatus, 'Running Google Lighthouse on ' + url + ' — this usually takes 20–60 seconds.');
     try {
-      const res = await fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?' + q);
+      const res = await fetch('/api/pagespeed', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,strategy}),signal:AbortSignal.timeout(65000)});
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const msg = res.status === 429
@@ -98,6 +94,7 @@
           : (data.error && data.error.message) || 'Google could not analyse this page.';
         throw new Error(msg);
       }
+      if (!data.lighthouseResult?.categories || data.lighthouseResult.runtimeError) throw new Error('No usable Lighthouse results returned.');
       psi = parsePsi(data, url, strategy);
       renderPsi(psi);
       setStatus(seoStatus, 'Analysis complete for ' + psi.url + ' (' + strategy + ').', 'ok');
@@ -105,7 +102,7 @@
       psi = null; $('#seoResults').hidden = true;
       setStatus(seoStatus, err.message === 'Failed to fetch' ? 'Could not reach Google PageSpeed Insights. Check your connection and try again.' : err.message, 'err');
     } finally {
-      seoBtn.disabled = false; seoBtn.textContent = 'Analyse website →';
+      seoBtn.disabled = false; $('#genBtn').disabled = false; seoBtn.textContent = 'Analyse website →';
     }
   });
 
@@ -166,12 +163,12 @@
     const checklistSeo = Math.round((seoDone.length / seoChecks.length) * 100);
     const lhSeo = psi && psi.scores.SEO != null ? psi.scores.SEO : null;
     const lhPerf = psi && psi.scores.Performance != null ? psi.scores.Performance : null;
-    const seoParts = [lhSeo, lhPerf, checklistSeo].filter((x) => x != null);
-    const seoScore = Math.round(seoParts.reduce((a, b) => a + b, 0) / seoParts.length);
+    const seoParts = [lhSeo, lhPerf, seoDone.length ? checklistSeo : null].filter((x) => x != null);
+    const seoScore = seoParts.length ? Math.round(seoParts.reduce((a, b) => a + b, 0) / seoParts.length) : null;
     const checklistSmo = Math.round((smoDone.length / smoChecks.length) * 100);
     const platformAvg = smo.length ? smo.reduce((a, p) => a + p.score, 0) / smo.length : null;
-    const smoScore = Math.round(platformAvg == null ? checklistSmo : platformAvg * 0.7 + checklistSmo * 0.3);
-    const overall = Math.round((seoScore + smoScore) / 2);
+    const smoScore = platformAvg == null ? (smoDone.length ? checklistSmo : null) : Math.round(smoDone.length ? platformAvg * 0.7 + checklistSmo * 0.3 : platformAvg);
+    const available = [seoScore,smoScore].filter(x=>x!==null); const overall = available.length ? Math.round(available.reduce((a,b)=>a+b,0)/available.length) : null;
 
     const seoRecs = [], smoRecs = [];
     if (psi) {
@@ -192,7 +189,7 @@
 
     const name = $('#bizName').value.trim();
     const date = new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
-    const scoreCard = (label, s) => `<div class="rep-score"><small>${label}</small><strong class="${band(s)}">${s}</strong><em class="${band(s)}">Grade ${grade(s)}</em></div>`;
+    const scoreCard = (label, s) => s === null ? `<div class="rep-score"><small>${label}</small><strong>—</strong><em>Not assessed</em></div>` : `<div class="rep-score"><small>${label}</small><strong class="${band(s)}">${s}</strong><em class="${band(s)}">Grade ${grade(s)}</em></div>`;
     const rep = $('#report');
     rep.innerHTML = `
       <div class="rep-head">
@@ -212,7 +209,7 @@
         </table></div>` : ''}
       <div class="rep-section"><h3>SMO checklist</h3><p class="note">${smoDone.length} of ${smoChecks.length} profile optimisation best practices in place (${checklistSmo}%).</p></div>
       <div class="rep-section"><h3>Priority action plan</h3><ol class="recs">${recs.slice(0, 12).map((r) => `<li>${r}</li>`).join('') || '<li>Great work — keep monitoring monthly.</li>'}</ol></div>
-      <div class="rep-cta"><p><b>Want us to fix this for you?</b> Get a free 30-minute growth audit call · munikumar.onrender.com</p><a class="btn" href="/#contact">Get my free audit →</a></div>`;
+      <div class="rep-cta"><p><b>Want us to fix this for you?</b> Get a free 30-minute growth audit call · munikumar.vercel.app</p><a class="btn" href="/#contact">Get my free audit →</a></div>`;
     rep.hidden = false;
     $('#printBtn').addEventListener('click', () => print());
     $('#editBtn').addEventListener('click', () => $('#seo').scrollIntoView());
