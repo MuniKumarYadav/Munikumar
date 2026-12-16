@@ -79,7 +79,7 @@ document.documentElement.classList.add('js');
   // Dedicated, reliable entrance trigger for the "What does Muni Kumar do?" section
   const servicesSection = $('#services');
   if (servicesSection) {
-    const motionTargets = $('.section-head, .answer-block, .service', servicesSection);
+    const motionTargets = $$('.section-head, .answer-block, .service', servicesSection);
     if (reduceMotion || !('IntersectionObserver' in window)) {
       motionTargets.forEach((el) => el.classList.add('services-motion-in'));
     } else {
