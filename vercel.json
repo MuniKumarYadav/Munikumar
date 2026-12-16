@@ -21,5 +21,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/pagespeed.js": {
+      "maxDuration": 60
+    }
+  }
 }
