@@ -13,11 +13,11 @@ const safeEqual = (a, b) => {
 
 export default async function handler(req, res) {
   // Meta webhook challenge verification
-  if (req.method === "GET") {
+  if (req.method === "GET" && req.query["hub.mode"] !== undefined) {
     const mode = req.query["hub.mode"];
     const token = req.query["hub.verify_token"];
     const challenge = req.query["hub.challenge"];
-    if (mode === "subscribe" && safeEqual(token, process.env.WA_VERIFY_TOKEN)) {
+    if (mode === "subscribe" && process.env.WA_VERIFY_TOKEN && safeEqual(token, process.env.WA_VERIFY_TOKEN)) {
       return res.status(200).send(String(challenge || ""));
     }
     return res.status(403).send("Webhook verification failed");
@@ -36,7 +36,7 @@ export default async function handler(req, res) {
   }
 
   if (req.method === "GET") {
-    const configured = Boolean(process.env.WA_ACCESS_TOKEN && process.env.WA_PHONE_NUMBER_ID && process.env.WA_VERIFY_TOKEN);
+    const configured = Boolean(process.env.WA_ACCESS_TOKEN && process.env.WA_PHONE_NUMBER_ID && process.env.WA_VERIFY_TOKEN && process.env.WA_DASHBOARD_KEY && process.env.META_APP_SECRET);
     return json(res, 200, { configured, channel: "WhatsApp Cloud API" });
   }
 
@@ -45,7 +45,9 @@ export default async function handler(req, res) {
     return json(res, 405, { error: "Method not allowed" });
   }
 
-  const dashboardKey = process.env.WA_DASHBOARD_KEY;\n  if (!dashboardKey || !safeEqual(req.headers["x-dashboard-key"], dashboardKey)) return json(res, 401, { error: "Dashboard authorization required." });\n  const token = process.env.WA_ACCESS_TOKEN;
+  const dashboardKey = process.env.WA_DASHBOARD_KEY;
+  if (!dashboardKey || !safeEqual(req.headers["x-dashboard-key"], dashboardKey)) return json(res, 401, { error: "Dashboard authorization required." });
+  const token = process.env.WA_ACCESS_TOKEN;
   const phoneNumberId = process.env.WA_PHONE_NUMBER_ID;
   if (!token || !phoneNumberId) return json(res, 503, { error: "WhatsApp API is not configured. Add the required environment variables in Vercel." });
 
@@ -54,6 +56,7 @@ export default async function handler(req, res) {
   if (!/^\d{8,15}$/.test(recipient)) return json(res, 400, { error: "Enter a valid recipient number with country code." });
   if (consentConfirmed !== true) return json(res, 400, { error: "Confirm that this recipient opted in to receive WhatsApp messages." });
   if (!/^[a-z0-9_]{1,512}$/.test(String(templateName || ""))) return json(res, 400, { error: "Use an approved WhatsApp message template name." });
+  if (!Array.isArray(parameters) || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(String(language))) return json(res, 400, { error: "Invalid template parameters or language." });
   const components = parameters.length ? [{ type: "body", parameters: parameters.slice(0, 20).map(text => ({ type: "text", text: String(text).slice(0, 1024) })) }] : [];
   const payload = {
     messaging_product: "whatsapp",
