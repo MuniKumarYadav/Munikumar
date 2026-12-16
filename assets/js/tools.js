@@ -1,0 +1,7 @@
+'use strict';
+const byId = id => document.getElementById(id);
+const currency = new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'});
+byId('calc').addEventListener('submit',e=>{e.preventDefault();const spend=byId('spend').valueAsNumber, customers=byId('customers').valueAsNumber,revenue=byId('revenue').valueAsNumber;if(![spend,customers,revenue].every(Number.isFinite)||spend<0||customers<=0||revenue<0)return;byId('metrics').textContent='Ad-only CAC: '+currency.format(spend/customers)+'\nROAS: '+(spend>0?(revenue/spend).toFixed(2)+'×':'Not defined for zero spend');});
+let generated='';
+byId('utm').addEventListener('submit',e=>{e.preventDefault();generated='';byId('copy').disabled=true;byId('copyStatus').textContent='';try{const url=new URL(byId('url').value);if(!['https:','http:'].includes(url.protocol)||url.username||url.password)throw Error();for(const key of ['source','medium','campaign']){const value=byId(key).value.trim();if(!value)throw Error();url.searchParams.set('utm_'+key,value);}generated=url.href;byId('link').textContent=generated;byId('copy').disabled=false;}catch{byId('link').textContent='Enter a valid HTTP(S) URL and all campaign fields.';}});
+byId('copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(generated);byId('copyStatus').textContent='Link copied.';}catch{byId('copyStatus').textContent='Select and copy the generated link manually.';}});
